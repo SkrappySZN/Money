@@ -1234,6 +1234,9 @@ html[data-look="ledger"] input,html[data-look="ledger"] select,html[data-look="l
 .h-use{display:inline-block;width:48px;height:3px;background:var(--rule-strong);margin-left:10px;vertical-align:middle;position:relative}
 .h-use i{position:absolute;left:0;top:0;bottom:0}
 .h-foot{margin-top:10px;font-size:12px;color:var(--ink-absent)}
+.h-debthist{margin-top:8px}
+.h-debthist .h-h2 .seg{font-family:var(--font-sans)}
+.h-debthist .h-lede b{color:var(--ink);font-weight:500}
 
 /* ── Roadmap (ledger look) ────────────────────────────────────────── */
 .r-ms{border-top:1px solid var(--rule-strong)}
@@ -2100,7 +2103,7 @@ let S=null, UI={tab:'week', week:null, strategy:'avalanche', extra:null, histRan
 
    Both are wrapped: storage throws outright in some privacy modes, and
    a ledger that will not open is a worse failure than a forgotten tab. */
-const UI_KEY='ccb.ui', UI_LASTING=['tab','sheetMode','strategy','histRange','histMetric','dense','showOk','showArchived'];
+const UI_KEY='ccb.ui', UI_LASTING=['tab','sheetMode','debtGran','strategy','histRange','histMetric','dense','showOk','showArchived'];
 const UI_SESSION=['week','month','calMonth','refSeason'];
 let UI_LAST='';
 function saveUI(){
@@ -3598,9 +3601,53 @@ function viewWeek(el){
       </section>`:''}
     </div>
   </div>
+  ${(()=>{const H=debtHistory(UI.debtGran);if(!H.pts.length)return'';
+    const word=v=>Math.abs(v)<0.5?'flat':`${v<0?'down':'up'} ${money0(Math.abs(v))}`;
+    return`<section class="h-sec h-debthist">
+    <h2 class="h-h2">Debt, sheet by sheet <span class="seg" role="group" aria-label="Show by">${[['week','Week'],['month','Month'],['year','Year']]
+      .map(([v,l])=>`<button data-dgran="${v}" aria-pressed="${H.gran===v}">${l}</button>`).join('')}</span></h2>
+    <p class="h-lede"><b>${money0(H.last.v)}</b> owed at the ${weekLabel(H.last.k)} sheet · this ${H.gran} ${word(H.periodChange)}
+      · ${word(H.totalChange)} since ${weekLabel(H.first.k)}</p>
+    <div class="chart" id="debtHist"></div>
+    <div class="h-foot">Each point is a finalized sheet's Now balance: every loan and card, as typed that Friday.${H.pending?` The ${weekLabel(H.pending)} sheet joins once you finalize it.`:''}</div>
+  </section>`})()}
 </main>`;
 
   $('#weekPick').onchange=e=>{UI.week=e.target.value;render()};
+  requestAnimationFrame(()=>{const c=$('#debtHist'),H=debtHistory(UI.debtGran);if(c&&H.pts.length)
+    lineChart(c,H.pts,{h:220,zeroFloor:false,xTicks:H.gran==='week'?9:12,label:'Total owed'})});
+}
+/* Total owed as it actually stood: the Now balance of each finalized sheet,
+   the figures typed from the accounts. Planned and open sheets are left out.
+   Month and year show the last finalized sheet in each, opened by the first
+   sheet so even a single period has a start and an end. A point's tooltip
+   splits the change since the one before into what was paid and what was
+   added (interest and new charges), from the sheets between them. */
+function debtHistory(gran){
+  gran=['week','month','year'].includes(gran)?gran:'week';
+  const fin=weekKeys().filter(isLocked).map(k=>{const T=computeWeek(k).totals;
+    return{k,v:T.debtBalance,paid:T.debtPaid}});
+  const open=weekKeys().filter(k=>!isLocked(k)&&!isPlanned(k)&&(!fin.length||k>fin[fin.length-1].k));
+  const per=k=>gran==='week'?k:gran==='month'?k.slice(0,7):k.slice(0,4);
+  let keep=fin.filter((s,i)=>i===fin.length-1||per(fin[i+1].k)!==per(s.k));
+  if(fin.length&&keep[0]!==fin[0])keep=[fin[0],...keep];
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const lab=(s,i)=>gran==='week'||(i===0&&per(s.k)===per((keep[1]||{}).k))?md(s.k)
+    :gran==='month'?MON[+s.k.slice(5,7)-1]+(s.k.slice(0,4)!==keep[keep.length-1].k.slice(0,4)?` ’${s.k.slice(2,4)}`:''):s.k.slice(0,4);
+  const pts=keep.map((s,i)=>{const prev=keep[i-1];
+    const between=prev?fin.filter(x=>x.k>=prev.k&&x.k<s.k):[];
+    const paid=r2(between.reduce((t,x)=>t+x.paid,0)),chg=prev?r2(s.v-prev.v):0;
+    const rows=[['Owed',money(s.v)]];
+    if(prev)rows.push([`Change since ${weekLabel(prev.k)}`,(chg<0?'−':'+')+money(Math.abs(chg))],
+      ['Paid to debt',money(paid)],['Interest & new charges',money(Math.max(0,r2(chg+paid)))]);
+    return{k:s.k,x:lab(s,i),t:`${weekLong(s.k)} sheet`,v:s.v,rows}});
+  const first=fin[0],last=fin[fin.length-1];
+  /* this period: against the last finalized sheet before it began */
+  const before=last?[...fin].reverse().find(s=>per(s.k)!==per(last.k)):null;
+  return{gran,pts:pts.length>1?pts:[],first,last,
+    periodChange:last?r2(last.v-(before||first).v):0,
+    totalChange:last?r2(last.v-first.v):0,
+    pending:open[0]||null};
 }
 /* The track is the paycheck. What is filled is what is assigned; the gap is what
    is not. When the assignment exceeds the paycheck the bar rescales to the total
@@ -6763,6 +6810,7 @@ document.addEventListener('click',e=>{
   }
   if(d.dense!=null){UI.dense=d.dense==='1';render();return}
   if(d.mode){UI.sheetMode=d.mode;render();return}
+  if(d.dgran){UI.debtGran=d.dgran;render();return}
   if(d.mgo){
     const ms=monthKeys(),j=ms.indexOf(currentMonth())+(d.mgo==='prev'?-1:1);
     if(ms[j]){UI.month=ms[j];render()}return;
