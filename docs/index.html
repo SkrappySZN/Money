@@ -5046,18 +5046,23 @@ function typicalWeek(k){
   const at=(id,w)=>{let v=n0(weekly[id]);for(const x of tl[id]||[])if(w>=x.w)v=x.weekly;return v};
   return{weekly,budget,pay,raises,debtSched,moves,at,changed:new Set(changes.map(c=>c.acct))};
 }
-/* The paycheck a typical week runs on. Not the newest sheet's: a week with
-   reffing or a bonus in it was being repeated for every week after, and on
-   2026-10-26 a $1,412.22 sheet moved debt free from mid-2028 to Oct 2027.
-   The middle of the last eight sheets ignores the odd big week, and still
-   follows a raise or a new 401k rate once it has been paid a few times. */
+/* The paycheck a typical week runs on: the regular paycheck, with nothing
+   extra in it. Not the newest sheet's: a week with reffing or a bonus in it
+   was being repeated for every week after, and on 2026-10-26 a $1,412.22
+   sheet moved debt free from mid-2028 to Oct 2027. The middle of the last
+   eight sheets came next, but by 2026-11-30 half of those eight had reffing
+   in them and the projection was counting on ~$100 of it every week. Extra
+   money only ever adds to the paycheck, so the regular one is the lowest of
+   the last eight. A sheet under 80% of their middle is a short week, not the
+   regular pay, and is skipped. A lower paycheck (a higher 401k rate) shows
+   the week it lands; a raise once it is the lowest of eight. */
 const USUAL_PAY_WEEKS=8;
 function usualPay(k){
   const xs=weekKeys().filter(w=>w<=k).slice(-USUAL_PAY_WEEKS)
     .map(w=>n0(S.weeks[w].income)).filter(v=>v>0).sort((a,b)=>a-b);
   if(!xs.length)return n0((computeWeek(k)||{totals:{}}).totals.income);
-  const m=xs.length>>1;
-  return r2(xs.length%2?xs[m]:(xs[m-1]+xs[m])/2);
+  const m=xs.length>>1,mid=xs.length%2?xs[m]:(xs[m-1]+xs[m])/2;
+  return r2(xs.find(v=>v>=mid*0.8));
 }
 /* Funds whose goal is spent and saved again every term. */
 function sheetFunds(k){
