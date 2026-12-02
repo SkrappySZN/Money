@@ -4191,10 +4191,20 @@ function gridHead(cols){
     +`<tr>${cols.map((c,i)=>
     `<th scope="col" class="${i?'num':''}${c.grp?' grp':''}${c.band?' band':''}">${c.label}</th>`).join('')}</tr>`;
 }
+/* A loan paid off on an earlier sheet has nothing left to show, so its row is
+   left out from the next sheet on. The sheet that paid it off and the ones
+   before keep it, as do all the totals: this only leaves out an empty row.
+   Archiving would drop it from past sheets too. A card stays, being reusable. */
+function finishedLoan(r,k){
+  if(r.a.kind!=='loan'||n0(r.balance)>0.005||n0(r.total)>0.005)return false;
+  const ks=weekKeys(),prev=ks[ks.indexOf(k)-1],e=prev&&S.weeks[prev].entries[r.a.id];
+  if(!e||!weekKeys().some(w=>w<k&&n0(S.weeks[w].entries[r.a.id]?.balance)>0.005))return false;
+  return n0(e.balance)-n0(e.min)-n0(e.attack)-n0(e.other)<=0.005;
+}
 function gridBody(C){
   const cols=sheetCols(),out=[],byId=C.byId,rendered=new Set();
   for(const g of GROUPS){
-    const rows=C.rows.filter(r=>(r.a.group||'buckets')===g.id);
+    const rows=C.rows.filter(r=>(r.a.group||'buckets')===g.id&&!finishedLoan(r,C.key));
     if(!rows.length)continue;
     out.push(`<tr class="sect"><th scope="rowgroup" colspan="${cols.length}"><span>${esc(g.label)}</span></th></tr>`);
     for(const r of rows){
