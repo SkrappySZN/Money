@@ -2928,13 +2928,7 @@ function runChecks(k,rows,T){
      weekly rate is ×12/52 — the quarter-split would overstate it. A minimum
      is often typed only in the week its statement lands, so an off week
      falls back to the latest one on record. */
-  const lastMin=r=>{
-    if(n0(r.minAmt))return n0(r.minAmt);
-    for(const w of weekKeys().filter(w=>w<=k).reverse()){
-      const m=n0(S.weeks[w]?.entries?.[r.a.id]?.minAmt);if(m)return m;
-    }
-    return 0;
-  };
+  const lastMin=r=>lastTypedMin(r,k);
   const pace=r=>Math.max(r.total,statedWeekly(r.a)?lastMin(r):r2(lastMin(r)*12/52));
   for(const r of rows.filter(x=>x.a.kind==='card'&&x.a.limit>0&&x.balance>0&&x.weekInterest>pace(x)+0.005)){
     const p=pace(r);
@@ -3065,6 +3059,13 @@ function rollCoveredDue(k){
    Payoff simulator — week by week, with the snowball rolling forward
    as each debt clears.
    ═══════════════════════════════════════════════════════════════════ */
+function lastTypedMin(r,k){
+  if(n0(r.minAmt))return n0(r.minAmt);
+  for(const w of weekKeys().filter(w=>w<=k).reverse()){
+    const m=n0(S.weeks[w]?.entries?.[r.a.id]?.minAmt);if(m)return m;
+  }
+  return 0;
+}
 function debtSnapshot(k){
   const C=computeWeek(k);if(!C)return[];
   return C.rows.filter(r=>KIND_DEBT(r.a.kind)&&r.balance>0.005).map(r=>({
@@ -3074,7 +3075,10 @@ function debtSnapshot(k){
     apr:r.inGrace?0:n0(r.a.apr), nominalApr:n0(r.a.apr), dpr:r.inGrace?0:r.dpr,
     grace:r.inGrace, graceDue:r.a.graceDue||'',
     balance:r.balance,limit:n0(r.a.limit),
-    weeklyMin:n0(r.minAmt)?weeklyOf(r):0,
+    /* A card's Min /mo is cleared once this statement's minimum is paid, so a
+       blank means paid, not that the card never has one again. Weeks ahead
+       run on the latest minimum typed for it. */
+    weeklyMin:weeklyOf(r.a.kind==='card'?{...r,minAmt:lastTypedMin(r,k)}:r),
     current:r.total, weekInterest:r.weekInterest,
   }));
 }
