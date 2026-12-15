@@ -1556,6 +1556,80 @@ html[data-look="ledger"] .tabs .in-nav button{padding:5px 6px;font-size:13px}
 html[data-look="ledger"] .tabs .in-nav .seg{gap:8px}
 html[data-look="ledger"] .sheet-page table.grid th,html[data-look="ledger"] .sheet-page table.grid td{padding-left:3px;padding-right:3px}
 
+/* ── Allocation, Focus / Full sheet (2026-12-15) ─────────────────────
+   A spreadsheet grid: every cell has its own line, a heavier one where each
+   section (Terms, Now, Owed, This week, After) starts, and each group opens
+   on a shaded row. Zeros are blank in both views, typed or computed. */
+html[data-look="ledger"] .sheet-page{--cell-rule:#3e3930;--rule-strong:#6e675b}
+html[data-look="ledger"] .sheet-page table.grid{border:1px solid var(--cell-rule)}
+html[data-look="ledger"] .sheet-page table.grid tbody tr > *{border-bottom:1px solid var(--cell-rule)}
+html[data-look="ledger"] .sheet-page table.grid tbody td,
+html[data-look="ledger"] .sheet-page table.grid thead tr:last-child th:not(:first-child){border-left:1px solid var(--cell-rule)}
+html[data-look="ledger"] .sheet-page table.grid th.grp,html[data-look="ledger"] .sheet-page table.grid td.grp,
+html[data-look="ledger"] .sheet-page table.grid tbody th.grp{border-left:2px solid var(--rule-strong)}
+html[data-look="ledger"] .sheet-page table.grid tbody th{border-right:1px solid var(--rule-strong)}
+html[data-look="ledger"] .sheet-page table.grid thead tr:last-child th{border-bottom:1px solid var(--rule-strong)}
+html[data-look="ledger"] .sheet-page tr.sect th{background:#211d18!important;border-top:2px solid var(--rule-strong);border-bottom:1px solid var(--cell-rule)}
+html[data-look="ledger"] .sheet-page tr.tot > *{border-top:2px solid var(--ink-muted)}
+html[data-look="ledger"] .sheet-page input.cell::placeholder{color:transparent;-webkit-text-fill-color:transparent}
+html[data-look="ledger"] .sheet-page tr:hover input.cell::placeholder{color:var(--ink-absent);-webkit-text-fill-color:var(--ink-absent)}
+html[data-look="ledger"] .sheet-page td.nil{color:transparent}
+/* a card at $0 keeps its row, dates and available credit, just quieter */
+html[data-look="ledger"] .sheet-page tr.is-emptycard > *{opacity:.6}
+html[data-look="ledger"] .sheet-page tr.is-emptycard:hover > *{opacity:1}
+/* the row whose details are in the side panel */
+html[data-look="ledger"] .sheet-page table.grid tbody tr.is-sel > *{background-color:#2a2620!important}
+html[data-look="ledger"] .sheet-page table.grid tbody tr.is-sel > th{box-shadow:inset 3px 0 0 var(--brass,#d6a64f)}
+html[data-look="ledger"] .sheet-page table.grid tbody tr[data-row]{cursor:default}
+
+/* group rows fold */
+.sheet-page .sect-fold{all:unset;cursor:pointer;display:inline-flex;align-items:baseline;gap:6px;
+  font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit}
+.sheet-page .sect-fold .caret{width:1em;color:var(--ink-muted)}
+.sheet-page .sect-fold:hover{color:var(--ink)}
+.sheet-page .sect-n{text-transform:none;letter-spacing:0;color:var(--ink-absent)}
+
+/* grid and side panel side by side */
+.sheet-page .sheet-body{flex:1 1 auto;min-height:0;display:flex;position:relative}
+.sheet-page .sheet-body .sheet-grid{flex:1 1 auto;min-width:0}
+.sheet-side{display:none;position:absolute;right:0;top:0;width:270px;max-height:100%;overflow:auto;z-index:6;
+  border:1px solid var(--rule-strong);padding:16px 18px;background:var(--paper-deep);font-size:14px;
+  box-shadow:-10px 10px 30px rgba(0,0,0,.5)}
+.sheet-side.is-open{display:block}
+.sheet-side .side-x{all:unset;cursor:pointer;position:absolute;top:8px;right:12px;font-size:20px;line-height:1;color:var(--ink-muted)}
+.sheet-side .side-x:hover{color:var(--ink)}
+/* the account name is what opens the panel */
+.sheet-grid.is-focus tbody tr[data-row] > th .acct{cursor:pointer}
+.sheet-grid.is-focus tbody tr[data-row] > th .acct:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--ink-muted)}
+.sheet-side .side-name{font-size:19px;font-weight:600;line-height:1.25;margin:0}
+.sheet-side .side-sub{color:var(--ink-muted);font-size:12.5px;margin:2px 0 14px}
+.sheet-side .side-meter{position:relative;height:8px;background:var(--bar-track);margin:4px 0 6px}
+.sheet-side .side-meter i{position:absolute;left:0;top:0;bottom:0;background:var(--negative)}
+.sheet-side .side-meter b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--positive)}
+.sheet-side .side-note{font-size:12.5px;color:var(--ink-muted);font-family:var(--font-figures)}
+.sheet-side .side-note .is-after{color:var(--positive)}
+.sheet-side .side-kv{width:100%;border-collapse:collapse;margin-top:14px}
+.sheet-side .side-kv th{text-align:left;font-weight:400;color:var(--ink-muted);font-size:13px;padding:7px 0;border-top:1px solid var(--rule)}
+.sheet-side .side-kv td{text-align:right;font-family:var(--font-figures);padding:7px 0;border-top:1px solid var(--rule)}
+.sheet-side .side-kv td.is-absent{color:var(--ink-absent)}
+.sheet-side .side-kv input.cell{width:9ch;text-align:right;font-size:14px}
+.sheet-side .side-hint{color:var(--ink-absent);font-size:12.5px;margin-top:14px;line-height:1.45}
+
+/* the ⋯ menu in the tab row */
+.sheet-more{position:relative}
+.sheet-more > summary{list-style:none;cursor:pointer;padding:5px 8px;color:var(--ink-muted);font-size:15px;line-height:1}
+.sheet-more > summary::-webkit-details-marker{display:none}
+.sheet-more[open] > summary,.sheet-more > summary:hover{color:var(--ink)}
+.sheet-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;min-width:190px;display:flex;flex-direction:column;
+  background:var(--paper-deep);border:1px solid var(--rule-strong);border-radius:6px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+html[data-look="ledger"] .tabs .in-nav .sheet-menu button{text-align:left;padding:7px 10px;border-radius:4px;font-size:13px;color:var(--ink-secondary);width:100%}
+html[data-look="ledger"] .tabs .in-nav .sheet-menu button:hover{background:var(--paper-deeper);color:var(--ink)}
+html[data-look="ledger"] .tabs .in-nav .sheet-menu .is-danger{color:var(--negative)}
+.sheet-menu hr{border:0;border-top:1px solid var(--rule);margin:5px 0}
+/* which view is on shows plainly */
+html[data-look="ledger"] .tabs .in-nav .seg button[data-sview]{border-radius:4px}
+html[data-look="ledger"] .tabs .in-nav .seg button[data-sview][aria-pressed="true"]{color:var(--ink);background:var(--paper-deeper);box-shadow:inset 0 0 0 1px var(--rule-strong)}
+
 /* Attack figures were drawn in the accent, which in the ledger look is the
    oxblood button colour — dim red on dark, hard to read for red-green
    colour blindness. They take brass, the ledger's "money to debt" colour. */
@@ -2103,7 +2177,7 @@ let S=null, UI={tab:'week', week:null, strategy:'avalanche', extra:null, histRan
 
    Both are wrapped: storage throws outright in some privacy modes, and
    a ledger that will not open is a worse failure than a forgotten tab. */
-const UI_KEY='ccb.ui', UI_LASTING=['tab','sheetMode','debtGran','strategy','histRange','histMetric','dense','showOk','showArchived'];
+const UI_KEY='ccb.ui', UI_LASTING=['tab','sheetMode','sheetView','sheetFold','debtGran','strategy','histRange','histMetric','dense','showOk','showArchived'];
 const UI_SESSION=['week','month','calMonth','refSeason'];
 let UI_LAST='';
 function saveUI(){
@@ -3939,16 +4013,20 @@ function viewAllocation(el){
     </div>
     <div class="controls">
       <span class="seg">
-        <button data-mode="week" aria-pressed="true">Week</button>
-        <button data-mode="month" aria-pressed="false">Month</button>
+        <button data-sview="focus" aria-pressed="${sheetFocus()}" title="The columns you work every week; click a row for the rest">Focus</button>
+        <button data-sview="full" aria-pressed="${!sheetFocus()}" title="Every column">Full sheet</button>
       </span>
-      <button class="ctl${locked?' ctl-sealed':''}" data-act="lockweek"
-        title="${locked?'Reopen this week for editing':'Close this week to editing'}">${
-        locked?'Reopen':'Finalize'}</button>
-      <button class="ctl" data-act="pullfwd" title="Rewrite Balance from last week's After column">Pull forward</button>
-      <button class="ctl" data-act="addacct">+ Account</button>
-      <button class="ctl" data-act="delweek" title="Delete this week, or the weeks after it">Delete week…</button>
       <button class="ctl" data-act="undo" title="Undo last change (⌘Z)">Undo</button>
+      <details class="sheet-more"><summary class="ctl" title="More">⋯</summary><div class="sheet-menu">
+        <button class="ctl${locked?' ctl-sealed':''}" data-act="lockweek"
+          title="${locked?'Reopen this week for editing':'Close this week to editing'}">${
+          locked?'Reopen week':'Finalize week'}</button>
+        <button class="ctl" data-act="pullfwd" title="Rewrite Balance from last week's After column">Pull forward</button>
+        <button class="ctl" data-act="addacct">+ Account</button>
+        <button class="ctl" data-mode="month">Month view</button>
+        <hr>
+        <button class="ctl is-danger" data-act="delweek" title="Delete this week, or the weeks after it">Delete week…</button>
+      </div></details>
       <button class="ctl" data-go="prev" aria-label="Previous week" ${i<=0?'disabled':''}>←</button>
       <span class="jump"><select id="weekPick" aria-label="Jump to week">
         ${ks.slice().reverse().map(w=>`<option value="${w}"${w===k?' selected':''}>${weekLabel(w)}${isPlanned(w)?'  (plan)':''}</option>`).join('')}
@@ -3960,14 +4038,66 @@ function viewAllocation(el){
     </div>
   </header>
 
-  <div class="gridwrap sheet-grid"><table class="grid">
+  <div class="sheet-body">
+  <div class="gridwrap sheet-grid${sheetFocus()?' is-focus':''}"><table class="grid">
     <thead>${gridHead(cols)}</thead>
     <tbody>${gridBody(C)}</tbody>
   </table></div>
+  ${sheetFocus()?`<aside class="sheet-side${UI.sheetSel&&C.byId[UI.sheetSel]?' is-open':''}" id="sheetSide">${sideHTML(C)}</aside>`:''}
+  </div>
 </main>`;
 
   $('#weekPick').onchange=e=>{UI.week=e.target.value;render()};
 }
+
+/* The side panel: what Focus leaves off the sheet, for the row last clicked.
+   The cells are the sheet's own column renderers, so they edit exactly as
+   they do in Full sheet. */
+function sideHTML(C){
+  const r=UI.sheetSel&&C.byId[UI.sheetSel];
+  if(!r)return '';
+  const a=r.a,col=k=>SHEET_COLS.find(c=>c.k===k);
+  const kv=(label,k)=>`<tr><th scope="row">${label}</th>${col(k).cell(r)}</tr>`;
+  const debt=KIND_DEBT(a.kind),card=a.kind==='card'&&n0(a.limit)>0;
+  const g=(GROUPS.find(x=>x.id===(a.group||'buckets'))||{}).label||'';
+  const ord=((S.plan&&S.plan.order)||[]).indexOf(a.id);
+  const u=n0(r.usage),ua=n0(r.usageAfter);
+  const rows=[];
+  if(debt)rows.push(kv('Limit','limit'));
+  if(!r.isRollup&&a.kind!=='income')rows.push(kv(statedWeekly(a)?'Weekly amount':'Min /wk','minWk'));
+  if(debt||(KIND_INFLOW(a.kind)&&a.apr))rows.push(kv(debt?'Interest this week':'Interest earned','interest'));
+  if(card){rows.push(kv('Usage after','usageAfter'));rows.push(kv('Available after','availAfter'))}
+  return `<button class="side-x" data-sideclose aria-label="Close">×</button><h3 class="side-name">${esc(a.name)}</h3>
+    <div class="side-sub">${esc(g)}${ord>=0?` · #${ord+1} in your payoff order`:''}${r.isRollup?' · rollup':''}</div>
+    ${card?`<div class="side-meter"><i style="width:${clamp(u*100,0,100)}%"></i><b style="left:${clamp(ua*100,0,100)}%"></b></div>
+      <div class="side-note">${pct(u)} used now → <span class="is-after">${pct(ua)}</span> after this week</div>`:''}
+    ${rows.length?`<table class="side-kv"><tbody>${rows.join('')}</tbody></table>`:''}
+    <p class="side-hint">Full sheet shows these as columns.</p>`;
+}
+/* Clicking an account's name opens its panel over the right edge of the sheet;
+   clicking it again, the ×, or Esc closes it. It lies over the grid rather
+   than beside it, so the sheet keeps its full width and type size. Picking
+   only repaints the panel, so nothing re-renders or re-fits. */
+function sheetPick(id){
+  if(UI.tab!=='sheet'||!sheetFocus())return;
+  UI.sheetSel=UI.sheetSel===id?null:id;
+  document.querySelectorAll('.sheet-grid tr.is-sel').forEach(x=>x.classList.remove('is-sel'));
+  const tr=id&&UI.sheetSel&&document.querySelector(`.sheet-grid tr[data-row="${CSS.escape(id)}"]`);if(tr)tr.classList.add('is-sel');
+  const side=$('#sheetSide');
+  if(side){side.innerHTML=sideHTML(computeWeek(currentWeek()));side.classList.toggle('is-open',!!UI.sheetSel)}
+}
+document.addEventListener('click',e=>{
+  const t=e.target;if(!t.closest)return;
+  if(t.closest('[data-sideclose]')){sheetPick(UI.sheetSel);return}
+  const th=t.closest('.sheet-grid tbody tr[data-row] > th');
+  if(th&&!t.closest('input'))sheetPick(th.parentElement.dataset.row);
+  /* the ⋯ menu closes on any click outside it, and after picking from it */
+  document.querySelectorAll('details.sheet-more[open]').forEach(d=>{
+    if(!d.contains(t)||t.closest('.sheet-menu button'))d.open=false});
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&UI.tab==='sheet'&&UI.sheetSel&&!document.querySelector('#modalRoot :is(input,button)'))sheetPick(UI.sheetSel);
+});
 
 /* ── The sheet ────────────────────────────────────────────────────
    One spec per column, driving the header and the body from the same
@@ -4180,7 +4310,15 @@ const SHEET_COLS=[
    cell:r=>dimCell(r.a.kind==='card'&&r.a.limit?fig(n0(r.availAfter)):'—')},
 
 ];
-const sheetCols=()=>SHEET_COLS;
+/* Focus (the default) keeps the columns worked every week and hands the
+   rest to the side panel: Limit, Min /wk, Interest and usage after. Out stays
+   on the sheet because it is typed. Full sheet is every column, as before.
+   The subjects over the columns are re-set so each still starts a section. */
+const FOCUS_HIDE=new Set(['limit','minWk','interest','usageAfter']);
+const FOCUS_SETS={apr:{grp:true,set:'Terms'},after:{grp:true,set:'After'}};
+const sheetFocus=()=>UI.sheetView!=='full';
+const sheetCols=()=>!sheetFocus()?SHEET_COLS
+  :SHEET_COLS.filter(c=>!FOCUS_HIDE.has(c.k)).map(c=>FOCUS_SETS[c.k]?{...c,...FOCUS_SETS[c.k]}:c);
 
 function gridHead(cols){
   /* Subjects over columns: each `set` opens a span that runs to the next. */
@@ -4206,7 +4344,11 @@ function gridBody(C){
   for(const g of GROUPS){
     const rows=C.rows.filter(r=>(r.a.group||'buckets')===g.id&&!finishedLoan(r,C.key));
     if(!rows.length)continue;
-    out.push(`<tr class="sect"><th scope="rowgroup" colspan="${cols.length}"><span>${esc(g.label)}</span></th></tr>`);
+    const folded=!!(UI.sheetFold||{})[g.id];
+    out.push(`<tr class="sect${folded?' is-folded':''}"><th scope="rowgroup" colspan="${cols.length}">`
+      +`<button class="sect-fold" data-fold="${g.id}" aria-expanded="${!folded}" title="${folded?'Show':'Hide'} these rows">`
+      +`<span class="caret">${folded?'▸':'▾'}</span><span>${esc(g.label)}</span>${folded?` <span class="sect-n">${rows.length} hidden</span>`:''}</button></th></tr>`);
+    if(folded){if(g.id==='cards')out.push(totalRow(C,cols));continue}
     for(const r of rows){
       if(rendered.has(r.a.id))continue;
       out.push(rowHTML(r,cols,false));rendered.add(r.a.id);
@@ -4220,8 +4362,10 @@ function gridBody(C){
   return out.join('');
 }
 function rowHTML(r,cols,child){
-  const cls=(r.isRollup?'rollup':'')+(child?' child':'')+(r.e&&r.e.paid?' is-paid':'');
-  return `<tr class="${cls}">${cols.map(c=>markGroup(c.cell(r),c)).join('')}</tr>`;
+  const cls=(r.isRollup?'rollup':'')+(child?' child':'')+(r.e&&r.e.paid?' is-paid':'')
+    +(r.a.kind==='card'&&Math.abs(n0(r.balance))<0.005&&Math.abs(n0(r.total))<0.005?' is-emptycard':'')
+    +(sheetFocus()&&UI.sheetSel===r.a.id?' is-sel':'');
+  return `<tr class="${cls}" data-row="${r.a.id}">${cols.map(c=>markGroup(c.cell(r),c)).join('')}</tr>`;
 }
 /* The column spec says where a subject starts; the cell renderers do not need
    to know about it, so the class is added to whatever they returned. */
@@ -6829,6 +6973,8 @@ document.addEventListener('click',e=>{
   }
   if(d.dense!=null){UI.dense=d.dense==='1';render();return}
   if(d.mode){UI.sheetMode=d.mode;render();return}
+  if(d.sview){UI.sheetView=d.sview;render();return}
+  if(d.fold){UI.sheetFold={...(UI.sheetFold||{}),[d.fold]:!(UI.sheetFold||{})[d.fold]};render();return}
   if(d.dgran){UI.debtGran=d.dgran;render();return}
   if(d.mgo){
     const ms=monthKeys(),j=ms.indexOf(currentMonth())+(d.mgo==='prev'?-1:1);
