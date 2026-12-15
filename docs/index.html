@@ -3454,6 +3454,9 @@ function renderInner(){
   const k=currentWeek(),C=computeWeek(k);
   if(C)$('#railstat').innerHTML=
     `<span class="wk">${weekLabel(k)}</span> · ${money0(C.totals.debtBalance)} owed`
+    /* Neil asked 2026-12-15 to see where this sheet leaves the debt too:
+       the After column of every debt row, the same rows the owed figure sums */
+    +` · <span title="Total owed once this sheet's payments and interest land">${money0(C.totals.debtAfter)} after this sheet</span>`
     +` · ${pct(C.totals.usage)} utilization`;
   if(typeof paintSync==='function')paintSync();
   const v=$('#view');
