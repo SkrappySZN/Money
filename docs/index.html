@@ -3457,7 +3457,8 @@ function renderInner(){
     /* Neil asked 2026-12-15 to see where this sheet leaves the debt too:
        the After column of every debt row, the same rows the owed figure sums */
     +` · <span title="Total owed once this sheet's payments and interest land">${money0(C.totals.debtAfter)} after this sheet</span>`
-    +` · ${pct(C.totals.usage)} utilization`;
+    +` · ${pct(C.totals.usage)} utilization`
+    +` · <span title="Card utilization once this sheet's payments land">${pct(C.totals.usageAfter)} after</span>`;
   if(typeof paintSync==='function')paintSync();
   const v=$('#view');
   const fn={week:viewWeek,sheet:viewAllocation,calendar:viewCalendar,attack:viewAttack,projections:viewProjections,reffing:viewReffing,payoff:viewPayoff,
@@ -4314,10 +4315,12 @@ const SHEET_COLS=[
 
 ];
 /* Focus (the default) keeps the columns worked every week and hands the
-   rest to the side panel: Limit, Min /wk, Interest and usage after. Out stays
-   on the sheet because it is typed. Full sheet is every column, as before.
+   rest to the side panel: Limit, Min /wk and Interest. Out stays on the sheet
+   because it is typed. Usage after stays too: Neil asked 2026-12-15 to see
+   each card's utilization once the payments land without opening a row.
+   Full sheet is every column, as before.
    The subjects over the columns are re-set so each still starts a section. */
-const FOCUS_HIDE=new Set(['limit','minWk','interest','usageAfter']);
+const FOCUS_HIDE=new Set(['limit','minWk','interest']);
 const FOCUS_SETS={apr:{grp:true,set:'Terms'},after:{grp:true,set:'After'}};
 const sheetFocus=()=>UI.sheetView!=='full';
 const sheetCols=()=>!sheetFocus()?SHEET_COLS
