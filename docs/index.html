@@ -3033,7 +3033,18 @@ function runChecks(k,rows,T){
    otherwise exclude the very week it belongs to. `close` leads because the
    cycle is defined by the statement closing, not by when it comes due. */
 function cycleFrom(k,r){
-  const anchor=r.close||r.due;
+  /* A minimum belongs to the statement that has closed by this sheet's payday,
+     so that close is where its payments start. It used to walk back a month
+     even from a close already behind the sheet, so a minimum typed the day after
+     its statement closed counted last month's payment and rolled the due date
+     past a minimum nobody had paid. A sheet counts if its paycheck lands on or
+     after the close. */
+  if(r.close){
+    const pay=paydayOf(k);let c=r.close,m=0;
+    while(c>pay&&m<60)c=shiftMonth(r.close,-(++m));
+    return weekStartOf(parseISO(addDays(c,-1)));
+  }
+  const anchor=r.due;
   if(!anchor)return k;
   const d=parseISO(anchor);
   let guard=0;
