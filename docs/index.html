@@ -5302,6 +5302,11 @@ function retireBand(k,C){
   </section>`;
 }
 const sheetSimOpts=(k,budget,strategy,funds)=>({...simOpts(k,budget,strategy),sheetFirst:true,funds:funds||sheetFunds(k),lumps:sheetLumps(k)});
+/* What this sheet's own week sends to debt in a projection. `debtFunded` is the
+   paycheck's share, so it leaves out a minimum the Minimums bucket paid from
+   savings. That payment still reaches the card, and without its money the pool
+   ran short and the last card on the sheet went unpaid. */
+const sheetDebtMoney=T=>r2(n0(T.debtFunded)+n0(T.cardMinDraw));
 /* The Projections run with nothing switched on in What if — the plan as it
    stands. Other pages (the Calendar's projected payoff dates) read it so a
    date shown anywhere is the same date Projections shows. */
@@ -5311,7 +5316,7 @@ function baseProjection(k){
   const steps=stepsFor(k).filter(st=>{const tr=st.trigger||{};return tr.type!=='target'||!TW.changed.has(tr.acct)})
     .map(st=>{const tr=st.trigger||{};return tr.type==='target'&&tr.acct in TW.weekly?{...st,weekly:TW.weekly[tr.acct]}:st})
     .filter(st=>(st.trigger||{}).type!=='target'||n0(st.weekly)>0.005);
-  return simulate(debts,{...sheetSimOpts(k,TW.budget,UI.strategy),firstBudget:n0(C.totals.debtFunded),steps,
+  return simulate(debts,{...sheetSimOpts(k,TW.budget,UI.strategy),firstBudget:sheetDebtMoney(C.totals),steps,
     lumps:[...sheetLumps(k),...TW.moves],raises:TW.raises});
 }
 
@@ -5323,7 +5328,7 @@ function viewProjections(el){
     <header class="masthead"><div><h1 class="page-title">Projections</h1></div></header>
     <p class="lede">Nothing left to project — every loan and card is at $0.</p></main>`;return}
   /* this sheet runs as entered; every week after it is a typical one */
-  const budget=TW.budget,firstBudget=n0(T.debtFunded);
+  const budget=TW.budget,firstBudget=sheetDebtMoney(T);
   /* A goal reached frees what the fund usually gets, not the figure the step
      was written with. A fund with its own dated changes is run by those. */
   const projSteps=stepsFor(k).filter(st=>{const tr=st.trigger||{};return tr.type!=='target'||!TW.changed.has(tr.acct)})
