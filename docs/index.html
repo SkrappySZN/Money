@@ -571,6 +571,10 @@ td.dcell.is-empty input:disabled{color:transparent;-webkit-text-fill-color:trans
 .sheet-page table.grid thead tr.sets th{position:static;background-color:var(--paper);
   border-bottom:0;text-align:center;padding-top:0;padding-bottom:2px;color:var(--ink-secondary)}
 .sheet-page table.grid thead tr.sets th.band{border-radius:var(--radius-tab) var(--radius-tab) 0 0}
+.sheet-page .outto{display:block;margin:-2px auto 2px;padding:0;border:0;background:none;appearance:none;-webkit-appearance:none;
+  font-family:var(--font-sans);font-size:11px;line-height:1.2;color:var(--muted);text-align:center;text-align-last:center;max-width:100%}
+.sheet-page select.outto{cursor:pointer}
+.sheet-page select.outto:hover,.sheet-page select.outto:focus-visible{color:var(--ink)}
 .sheet-page .paidoff{font-family:var(--font-sans);font-style:italic;color:var(--positive)}
 .sheet-page input.cell::placeholder{color:var(--ink-absent);-webkit-text-fill-color:var(--ink-absent);opacity:1}
 .sheet-page td.nil{color:var(--ink-absent)}
@@ -2782,8 +2786,22 @@ function computeWeek(k){
      nothing to double count. */
   const drawnForCardMins=r2(rows.filter(r=>r.drawsForCards&&!r.isRollup)
     .reduce((s,r)=>s+n0(r.out),0));
+  /* The one exception is a hand-typed Out marked as paid to a card (`outTo`).
+     The card's row holds the other side of it, so it nets off as a linked
+     bucket's does. Only up to what the card is sent in Attack and Other, less
+     what a linked bucket already covers: an Out with no payment to match is
+     just money leaving. */
+  const outToLeft={};
+  for(const r of rows){
+    const t=r.e.outTo&&byId[r.e.outTo];
+    if(!t||r.isRollup||r.a.autoOut||r.drawsForCards||t.a.kind!=='card'||n0(r.out)<=0.005)continue;
+    if(outToLeft[t.a.id]==null)outToLeft[t.a.id]=r2(Math.max(0,n0(t.attack)+n0(t.other)
+      -rows.filter(x=>x.a.autoOut===t.a.id&&!x.isRollup).reduce((s,x)=>s+n0(x.out),0)));
+    r.outFunds=r2(Math.min(n0(r.out),outToLeft[t.a.id]));
+    outToLeft[t.a.id]=r2(outToLeft[t.a.id]-r.outFunds);
+  }
   const fundedFromBuckets=r2(rows.filter(r=>r.a.autoOut&&!r.isRollup)
-    .reduce((s,r)=>s+n0(r.out),0)+drawnForCardMins);
+    .reduce((s,r)=>s+n0(r.out),0)+drawnForCardMins+rows.reduce((s,r)=>s+n0(r.outFunds),0));
   const allocated=r2(rows.filter(r=>!r.isRollup&&r.a.kind!=='income')
     .reduce((s,r)=>s+r.total,0)-fundedFromBuckets);
   const unallocated=r2(income-allocated);
@@ -4187,6 +4205,18 @@ function cellNum(r,f,cls=''){
     +` data-k="${id}:${f}" value="${n0(r[f])===0?'':figInput(n0(r[f]))}" placeholder="$0.00"`
     +`${ro?' readonly':''}${skipCell?` title="${r.skipMin?'Skipped this sheet — clear it to fill automatically again':'Fills automatically with card minimums not paid directly. Type 0 to skip this sheet.'}"`:''}></td>`;
 }
+/* A plain bucket's Out, with the card it paid named under it. */
+function cellOut(r){
+  const td=cellNum(r,'out'),to=r.e.outTo||'';
+  if(n0(r.out)<=0.005||r.isRollup)return td;
+  if(isLocked(currentWeek()))return to?td.replace('</td>',`<span class="outto">→ ${esc((acct(to)||{}).name||to)}</span></td>`):td;
+  const cards=liveAccounts().filter(a=>a.kind==='card');
+  return td.replace('</td>',`<select class="outto" data-outto="${r.a.id}" aria-label="Card this paid"`
+    +` title="Pick the card this money paid. It then comes from the bucket, not this paycheck.">`
+    +`<option value="">→ card?</option>`
+    +cards.map(a=>`<option value="${a.id}"${a.id===to?' selected':''}>→ ${esc(a.name)}</option>`).join('')
+    +`</select></td>`);
+}
 function cellDate(r,f){
   const a=r.a,id=a.id;
   if(r.isRollup||a.kind==='income')return '<td></td>';
@@ -4291,7 +4321,7 @@ const SHEET_COLS=[
        ?`<td class="num dim" title="Auto: drawn down by ${r.otherOnly?'the Other paid':'whatever was paid'} to ${esc((acct(r.a.autoOut)||{}).name||r.a.autoOut)} this week">${fig(n0(r.out))}</td>`
      :r.drawsForCards
        ?`<td class="num dim" title="Auto: card minimums paid beyond this week's contribution">${fig(n0(r.out))}</td>`
-       :cellNum(r,'out')},
+       :cellOut(r)},
   /* A debt is charged interest and savings earn it. Both land here, marked
      apart by sign and colour so a gain cannot be read as a cost. */
   {k:'interest',grp:true,set:'After',label:'Interest',
@@ -6617,6 +6647,13 @@ function newWeek(){
          decision. In practice a week's allocation is mostly the same week to
          week, and retyping it is how a number goes in wrong. */
       e.min=r.min; e.attack=r.attack; e.other=r.other;
+      /* what a bucket's Out paid was a one-off, so it is not asked for again */
+      if(a.kind==='card'){
+        const got=r2(C.rows.filter(x=>x.e.outTo===a.id).reduce((s,x)=>s+n0(x.outFunds),0));
+        const fromOther=Math.min(got,n0(e.other));
+        e.other=r2(n0(e.other)-fromOther);
+        e.attack=r2(Math.max(0,n0(e.attack)-(got-fromOther)));
+      }
       if(r.e.otherSet!=null)e.otherSet=r.e.otherSet;   /* a linked bucket's typed Other carries too, 0 included */
       /* Nothing carries onto a debt that is now clear: there is nothing left
          to pay, and the money should be re-aimed rather than sent anyway.
@@ -6861,6 +6898,14 @@ document.addEventListener('input',e=>{
     pushUndo('a:'+t.dataset.a);setAcctField(t.dataset.a,t.value);save();rerenderKeepFocus()}
 });
 document.addEventListener('change',e=>{
+  const ot=e.target&&e.target.dataset&&e.target.dataset.outto;
+  if(ot){
+    const k=currentWeek();if(isLocked(k))return;
+    pushUndo('k:'+ot+':outTo');
+    const en=entryOf(k,ot);
+    if(e.target.value)en.outTo=e.target.value;else delete en.outTo;
+    save();render();return;
+  }
   const t=e.target,d=t.dataset;
   if(d.grace){
     const a=acct(d.grace);
