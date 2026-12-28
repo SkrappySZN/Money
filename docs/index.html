@@ -571,7 +571,13 @@ td.dcell.is-empty input:disabled{color:transparent;-webkit-text-fill-color:trans
 .sheet-page table.grid thead tr.sets th{position:static;background-color:var(--paper);
   border-bottom:0;text-align:center;padding-top:0;padding-bottom:2px;color:var(--ink-secondary)}
 .sheet-page table.grid thead tr.sets th.band{border-radius:var(--radius-tab) var(--radius-tab) 0 0}
-.ahead-hd{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap}
+.ahead-wk{margin-top:var(--space-7);scroll-margin-top:var(--space-4)}
+.ahead-wh{display:flex;align-items:baseline;gap:var(--space-2) var(--space-4);flex-wrap:wrap;width:max(100%,min(calc(100vw - 10rem),1900px))}
+.ahead-wh h3{margin:0;font-size:1.5rem;font-weight:600}
+.ahead-paid{opacity:.75}
+.ahead-figs{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-5);margin-left:auto}
+.ahead-figs b{font-weight:600}
+.ahead-done{color:var(--brass,var(--attention));font-weight:600}
 .ahead-sheet{margin-top:var(--space-4);width:max(100%,min(calc(100vw - 10rem),1900px))}
 .ahead-sheet .sheet-grid{height:auto;max-height:none;overflow:auto}
 .ahead-sheet input{pointer-events:none}
@@ -3517,15 +3523,16 @@ function renderInner(){
 
 /* Shrink the allocation sheet's type until the table fits its frame. */
 function fitSheet(){
+  const ahead=document.querySelectorAll('.ahead-sheet .sheet-grid > table');
+  if(ahead.length){   /* on Projections the page scrolls: fit across, one size for all */
+    const over=()=>[...ahead].some(t=>t.parentElement.scrollWidth>t.parentElement.clientWidth);
+    const size=a=>ahead.forEach(t=>t.style.fontSize=a+'px');
+    let a=16;size(a);while(over()&&a>9){a-=0.25;size(a)}
+    return;
+  }
   const t=document.querySelector('.sheet-grid > table');
   if(!t)return;
   const w=t.parentElement;
-  /* on Projections the sheet sits in a scrolling page: fit it across, not down */
-  if(t.closest('.ahead-sheet')){
-    let a=16;t.style.fontSize=a+'px';
-    while(w.scrollWidth>w.clientWidth&&a>9){a-=0.25;t.style.fontSize=a+'px'}
-    return;
-  }
   /* Fit the width only. Fitting the height too drove the type down to 11px
      on a 900px-tall window and still scrolled; the sheet reads better large,
      with every column across and the rows scrolling under the header. */
@@ -4133,7 +4140,7 @@ function sheetPick(id){
 document.addEventListener('click',e=>{
   const t=e.target;if(!t.closest)return;
   const ah=t.closest('[data-ahead]');
-  if(ah){UI.ahead=+ah.dataset.ahead;rerenderKeepFocus();return}
+  if(ah){const x=document.getElementById('ahead-'+ah.dataset.ahead);if(x)x.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(t.closest('[data-sideclose]')){sheetPick(UI.sheetSel);return}
   const th=t.closest('.sheet-grid tbody tr[data-row] > th');
   if(th&&!t.closest('input'))sheetPick(th.parentElement.dataset.row);
@@ -5370,7 +5377,7 @@ function baseProjection(k){
    the regular paycheck plus reffing pay due, subscriptions on their dates,
    card minimums from their bucket on the last payday safely before they are
    due, and everything left over on the card the Plan is attacking. */
-const AHEAD_MAX=8;
+const AHEAD_WEEKS=4;
 /* A bucket that gets spent as it goes: money left it for a card lately, or
    its balance kept coming in under what the sheet before had left. */
 function spendsDown(id){
@@ -5458,31 +5465,33 @@ function withSheetsAhead(n,fn){
   }finally{S=real;UI.week=wk}
 }
 function aheadSection(){
-  const n=clamp(Math.round(n0(UI.ahead)||4),1,AHEAD_MAX);
-  return withSheetsAhead(AHEAD_MAX,(keys,base)=>{
-    const k=keys[n-1],B=computeWeek(base),cols=sheetCols();
-    UI.week=k;
-    const C=computeWeek(k),T=C.totals,off=n0(T.unallocated);
-    const sent=X=>r2(sum(X,'total','card')),roll=C.rows.find(r=>r.isRollup);
-    const diff=(a,b)=>{const d=r2(a-b);return Math.abs(d)<0.5?'same as this sheet':`${money0(Math.abs(d))} ${d<0?'less':'more'} than this sheet`};
-    const cleared=C.rows.filter(r=>KIND_DEBT(r.a.kind)&&n0(r.after)<=0.005&&n0((B.byId[r.a.id]||{}).after)>0.005).map(r=>r.a.name);
-    /* the real sheet's cells, made inert: nothing here may write to a week */
-    const grid=gridBody(C).replace(/ data-k="[^"]*"/g,' tabindex="-1"')
-      .replace(/<input[^>]*type="checkbox"[^>]*>/g,'').replace(/ data-row="[^"]*"/g,'');
+  return withSheetsAhead(AHEAD_WEEKS,(keys,base)=>{
+    const B=computeWeek(base),cols=sheetCols();
+    const one=(k,i)=>{
+      UI.week=k;
+      const P=i?computeWeek(keys[i-1]):B,C=computeWeek(k),T=C.totals,off=n0(T.unallocated),roll=C.rows.find(r=>r.isRollup);
+      const d=r2(T.debtAfter-P.totals.debtAfter);
+      const cleared=C.rows.filter(r=>KIND_DEBT(r.a.kind)&&n0(r.after)<=0.005&&n0((P.byId[r.a.id]||{}).after)>0.005).map(r=>r.a.name);
+      /* the real sheet's cells, made inert: nothing here may write to a week */
+      const grid=gridBody(C).replace(/ data-k="[^"]*"/g,' tabindex="-1"')
+        .replace(/<input[^>]*type="checkbox"[^>]*>/g,'').replace(/ data-row="[^"]*"/g,'');
+      return `<article class="ahead-wk" id="ahead-${i+1}" aria-labelledby="ah-${i+1}">
+        <div class="ahead-wh"><h3 id="ah-${i+1}">${weekLabel(k)}</h3><span class="ahead-paid">paid ${dueLabel(paydayOf(k))}</span>
+          <span class="ahead-figs"><span><b>${money0(sum(C,'total','card'))}</b> to cards</span>
+            <span><b>${money0(T.debtAfter)}</b> owed after${Math.abs(d)<0.5?'':`, ${money0(Math.abs(d))} ${d<0?'less':'more'} than the week before`}</span>
+            <span><b>${pct(T.usageAfter)}</b> of cards used</span>
+            ${roll?`<span><b>${money0(roll.after)}</b> ${esc(roll.a.name)}</span>`:''}
+            ${cleared.length?`<span class="ahead-done">${esc(cleared.join(' and '))} paid off</span>`:''}
+            ${Math.abs(off)<0.005?'':`<span>${off<0?`over by ${money(-off)}`:`${money(off)} unassigned`}</span>`}</span></div>
+        <div class="sheet-page ahead-sheet"><div class="gridwrap sheet-grid${sheetFocus()?' is-focus':''}"><table class="grid">
+          <thead>${gridHead(cols)}</thead><tbody>${grid}</tbody></table></div></div>
+      </article>`;
+    };
     return `<section class="h-sec ahead" aria-labelledby="ah-h">
-      <div class="ahead-hd"><h2 class="h-h2" id="ah-h">Sheets ahead</h2>
-        <div class="seg" role="group" aria-label="Which sheet">${keys.map((x,i)=>
-          `<button data-ahead="${i+1}" aria-pressed="${i+1===n}" title="${weekLabel(x)}, paid ${dueLabel(paydayOf(x))}">${md(x)}</button>`).join('')}</div></div>
-      <p class="h-lede">What the <b>${weekLabel(k)}</b> sheet should look like, ${n} week${n===1?'':'s'} after your newest one, paid ${dueLabel(paydayOf(k))}. For looking only.</p>
-      <div class="h-strip">
-        <div class="h-fig"><div class="h-cap">Owed after</div><div class="h-v">${money0(T.debtAfter)}</div><div class="h-n">${diff(T.debtAfter,B.totals.debtAfter)}</div></div>
-        <div class="h-fig"><div class="h-cap">Cards used after</div><div class="h-v">${pct(T.usageAfter)}</div><div class="h-n">${pct(B.totals.usageAfter)} after this sheet</div></div>
-        <div class="h-fig"><div class="h-cap">Sent to cards</div><div class="h-v is-brass">${money0(sent(C))}</div><div class="h-n">that week, minimums included</div></div>
-        <div class="h-fig"><div class="h-cap">${roll?esc(roll.a.name):'Income'}</div><div class="h-v">${money0(roll?roll.after:T.income)}</div><div class="h-n">${
-          cleared.length?`${esc(cleared.join(' and '))} paid off by then`:Math.abs(off)<0.005?'balanced to $0.00':off<0?`over by ${money(-off)}`:`${money(off)} unassigned`}</div></div>
-      </div>
-      <div class="sheet-page ahead-sheet"><div class="gridwrap sheet-grid${sheetFocus()?' is-focus':''}"><table class="grid">
-        <thead>${gridHead(cols)}</thead><tbody>${grid}</tbody></table></div></div>
+      <h2 class="h-h2" id="ah-h">Your next four sheets</h2>
+      <p class="h-lede">What each sheet should look like after the ${weekLabel(base)} one, in order. For looking only. Jump to
+        ${keys.map((k,i)=>`<button class="h-link" data-ahead="${i+1}">${md(k)}</button>`).join(' ')}</p>
+      ${keys.map(one).join('')}
       <div class="h-foot">Counts your regular paycheck, reffing pay two weeks after each game, subscriptions, interest and the Plan. Assumes day-to-day buckets are spent each week and nothing new goes on the cards.</div>
     </section>`;
   });
