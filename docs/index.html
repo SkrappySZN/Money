@@ -571,6 +571,11 @@ td.dcell.is-empty input:disabled{color:transparent;-webkit-text-fill-color:trans
 .sheet-page table.grid thead tr.sets th{position:static;background-color:var(--paper);
   border-bottom:0;text-align:center;padding-top:0;padding-bottom:2px;color:var(--ink-secondary)}
 .sheet-page table.grid thead tr.sets th.band{border-radius:var(--radius-tab) var(--radius-tab) 0 0}
+.ahead-hd{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap}
+.ahead-sheet{margin-top:var(--space-4)}
+.ahead-sheet .sheet-grid{height:auto;max-height:none;overflow:auto}
+.ahead-sheet input{pointer-events:none}
+.ahead-sheet .skiptag{display:none}
 .sheet-page .outto{display:block;margin:-2px auto 2px;padding:0;border:0;background:none;appearance:none;-webkit-appearance:none;
   font-family:var(--font-sans);font-size:11px;line-height:1.2;color:var(--muted);text-align:center;text-align-last:center;max-width:100%}
 .sheet-page select.outto{cursor:pointer}
@@ -3515,6 +3520,12 @@ function fitSheet(){
   const t=document.querySelector('.sheet-grid > table');
   if(!t)return;
   const w=t.parentElement;
+  /* on Projections the sheet sits in a scrolling page: fit it across, not down */
+  if(t.closest('.ahead-sheet')){
+    let a=16;t.style.fontSize=a+'px';
+    while(w.scrollWidth>w.clientWidth&&a>9){a-=0.25;t.style.fontSize=a+'px'}
+    return;
+  }
   /* Fit the width only. Fitting the height too drove the type down to 11px
      on a 900px-tall window and still scrolled; the sheet reads better large,
      with every column across and the rows scrolling under the header. */
@@ -4121,6 +4132,8 @@ function sheetPick(id){
 }
 document.addEventListener('click',e=>{
   const t=e.target;if(!t.closest)return;
+  const ah=t.closest('[data-ahead]');
+  if(ah){UI.ahead=+ah.dataset.ahead;rerenderKeepFocus();return}
   if(t.closest('[data-sideclose]')){sheetPick(UI.sheetSel);return}
   const th=t.closest('.sheet-grid tbody tr[data-row] > th');
   if(th&&!t.closest('input'))sheetPick(th.parentElement.dataset.row);
@@ -5350,6 +5363,131 @@ function baseProjection(k){
     lumps:[...sheetLumps(k),...TW.moves],raises:TW.raises});
 }
 
+/* ── Sheets ahead ─────────────────────────────────────────────────
+   Neil, 2026-12-28: he reads the sheet better than any chart, so show him the
+   sheet a month out. Each one is made by rollWeek from the one before, on a
+   copy of S that is thrown away, then worked the way he works a real one:
+   the regular paycheck plus reffing pay due, subscriptions on their dates,
+   card minimums from their bucket on the last payday safely before they are
+   due, and everything left over on the card the Plan is attacking. */
+const AHEAD_MAX=8;
+/* A bucket that gets spent as it goes: money left it for a card lately, or
+   its balance kept coming in under what the sheet before had left. */
+function spendsDown(id){
+  const ks=weekKeys().slice(-9);let down=0;
+  for(let i=0;i<ks.length;i++){
+    const e=S.weeks[ks[i]].entries[id];if(!e)continue;
+    if(i>=ks.length-4&&e.outTo&&n0(e.out)>0.005)return true;
+    if(e.projected!=null&&i&&n0(e.balance)<n0(e.projected)-0.5)down++;
+  }
+  return down>=3;
+}
+function withSheetsAhead(n,fn){
+  const real=S,wk=UI.week,base=weekKeys().pop();
+  try{
+    S=JSON.parse(JSON.stringify(real));
+    const pay=usualPay(base),lumps=sheetLumps(base),keys=[],pending={};
+    const inc=liveAccounts().find(a=>a.kind==='income');
+    const plain=liveAccounts().filter(a=>a.kind==='cash'&&!a.target&&!a.autoOut&&!a.autoOther&&!a.passthrough&&!(a.rollup&&a.rollup.length));
+    const spends=new Set(plain.filter(a=>spendsDown(a.id)).map(a=>a.id));
+    /* a bill a bucket pays straight from the bank comes out again a month on */
+    const bills=[];
+    for(const a of plain)if(!spends.has(a.id))for(const w of weekKeys().slice(-5)){
+      const e=S.weeks[w].entries[a.id];
+      if(e&&n0(e.out)>0.005&&!e.outTo)bills.push({id:a.id,amt:n0(e.out),k:weekStartOf(parseISO(shiftMonth(w,1)))});
+    }
+    const changes=((S.plan&&S.plan.changes)||[]).filter(c=>c.type!=='move').sort((a,b)=>a.from.localeCompare(b.from));
+    const planned=(id,k)=>{let v=null;for(const c of changes)if(c.acct===id&&c.from<=k)v=n0(c.weekly);return v};
+    const ord=(S.plan&&S.plan.order)||[],strat=UI.strategy;
+    for(let i=1;i<=n;i++){
+      const prev=addWeeks(base,i-1),k=addWeeks(base,i),P=computeWeek(prev);
+      rollWeek(prev,k);
+      const W=S.weeks[k],E=W.entries,payday=paydayOf(k),soon=addWeeks(payday,1);
+      W.income=r2(pay+lumps.filter(l=>l.w===i).reduce((t,l)=>t+l.amount,0));
+      if(inc)entryOf(k,inc.id).balance=W.income;
+      for(const r of P.rows){
+        const e=E[r.a.id];if(!e||r.isRollup)continue;
+        if(KIND_DEBT(r.a.kind)&&!r.a.grace&&n0(r.after)>0.005)e.balance=r2(n0(e.balance)+n0(e.balance)*r.dpr*7);
+        if(spends.has(r.a.id)&&!(i===1&&n0(r.out)>0.005))e.balance=r2(Math.max(0,n0(r.after)-n0(r.total)));
+        if(r.a.kind==='card'){
+          e.min=0;e.attack=0;e.other=0;
+          /* Min /mo shows while a statement is owed: typed when one closes,
+             blank once it is paid */
+          if(e.close!==r.close)e.minAmt=n0(e.balance)>0.005?lastTypedMin(r,prev):0;
+          else if(e.due!==r.due)e.minAmt=0;
+        }
+      }
+      for(const b of bills)if(b.k===k&&E[b.id])E[b.id].out=Math.min(b.amt,r2(n0(E[b.id].balance)+n0(E[b.id].other)));
+      /* subscriptions: on the card their bucket is linked to they go in Other,
+         and one on another card waits until the bucket can cover it */
+      const sb=liveAccounts().find(a=>a.autoOut&&(acct(a.autoOut)||{}).kind==='card');
+      for(const x of subsInWeek(k)){
+        const a=acct(x.card),e=a&&a.kind==='card'&&E[a.id];if(!e)continue;
+        e.balance=r2(n0(e.balance)+x.amount);
+        if(sb&&sb.autoOut===a.id)e.other=r2(n0(e.other)+x.amount);else pending[a.id]=r2(n0(pending[a.id])+x.amount);
+      }
+      if(sb)for(const id of Object.keys(pending)){
+        const R=computeWeek(k).byId,b=R[sb.id],e=E[id],have=r2(n0(b.balance)+n0(b.total)-n0(b.out)),amt=pending[id];
+        const here=changes.some(c=>c.acct===id&&c.from===k&&n0(c.weekly)>0);
+        if(!(have+0.005>=amt||here||(e.due&&soon>addDays(e.due,-2))))continue;
+        e.other=amt;E[sb.id].outExtra=r2(Math.min(have,amt));delete pending[id];
+      }
+      /* who the leftover goes to: the card the Plan is paying, then the order */
+      let C=computeWeek(k);
+      const owes=r=>KIND_DEBT(r.a.kind)&&n0(r.after)>0.005&&!pending[r.a.id];
+      const rk=r=>{const j=ord.indexOf(r.a.id);return j<0?999:j};
+      const later=C.rows.filter(owes).sort((a,b)=>strat==='custom'?rk(a)-rk(b)||n0(b.a.apr)-n0(a.a.apr)
+        :strat==='snowball'?n0(a.balance)-n0(b.balance):n0(b.a.apr)-n0(a.a.apr));
+      const first=later.filter(r=>r.a.kind==='card'&&n0(planned(r.a.id,k))>0.005);
+      const line=[...first,...later.filter(r=>!first.includes(r))].map(r=>r.a.id);
+      for(const r of C.rows){
+        if(r.a.kind!=='card'||!n0(r.minAmt)||!r.due||n0(r.balance)<=0.005||r.a.id===line[0])continue;
+        if(soon>addDays(r.due,-2)&&paidSinceClose(k,r)+0.005<n0(r.minAmt)&&daysBetween(k,r.due)<32)
+          E[r.a.id].min=Math.min(n0(r.minAmt),n0(r.balance));
+      }
+      C=computeWeek(k);let left=n0(C.totals.unallocated);
+      for(const id of line){
+        if(left<=0.005)break;
+        const put=r2(Math.min(left,Math.max(0,n0(C.byId[id].after))));
+        E[id].attack=r2(n0(E[id].attack)+put);left=r2(left-put);
+      }
+      computeWeek(k);keys.push(k);
+    }
+    for(const k of keys)S.weeks[k].locked=true;
+    return fn(keys,base);
+  }finally{S=real;UI.week=wk}
+}
+function aheadSection(){
+  const n=clamp(Math.round(n0(UI.ahead)||4),1,AHEAD_MAX);
+  return withSheetsAhead(AHEAD_MAX,(keys,base)=>{
+    const k=keys[n-1],B=computeWeek(base),cols=sheetCols();
+    UI.week=k;
+    const C=computeWeek(k),T=C.totals,off=n0(T.unallocated);
+    const sent=X=>r2(sum(X,'total','card')),roll=C.rows.find(r=>r.isRollup);
+    const diff=(a,b)=>{const d=r2(a-b);return Math.abs(d)<0.5?'same as this sheet':`${money0(Math.abs(d))} ${d<0?'less':'more'} than this sheet`};
+    const cleared=C.rows.filter(r=>KIND_DEBT(r.a.kind)&&n0(r.after)<=0.005&&n0((B.byId[r.a.id]||{}).after)>0.005).map(r=>r.a.name);
+    /* the real sheet's cells, made inert: nothing here may write to a week */
+    const grid=gridBody(C).replace(/ data-k="[^"]*"/g,' tabindex="-1"')
+      .replace(/<input[^>]*type="checkbox"[^>]*>/g,'').replace(/ data-row="[^"]*"/g,'');
+    return `<section class="h-sec ahead" aria-labelledby="ah-h">
+      <div class="ahead-hd"><h2 class="h-h2" id="ah-h">Sheets ahead</h2>
+        <div class="seg" role="group" aria-label="Which sheet">${keys.map((x,i)=>
+          `<button data-ahead="${i+1}" aria-pressed="${i+1===n}" title="${weekLabel(x)}, paid ${dueLabel(paydayOf(x))}">${md(x)}</button>`).join('')}</div></div>
+      <p class="h-lede">What the <b>${weekLabel(k)}</b> sheet should look like, ${n} week${n===1?'':'s'} after your newest one, paid ${dueLabel(paydayOf(k))}. For looking only.</p>
+      <div class="h-strip">
+        <div class="h-fig"><div class="h-cap">Owed after</div><div class="h-v">${money0(T.debtAfter)}</div><div class="h-n">${diff(T.debtAfter,B.totals.debtAfter)}</div></div>
+        <div class="h-fig"><div class="h-cap">Cards used after</div><div class="h-v">${pct(T.usageAfter)}</div><div class="h-n">${pct(B.totals.usageAfter)} after this sheet</div></div>
+        <div class="h-fig"><div class="h-cap">Sent to cards</div><div class="h-v is-brass">${money0(sent(C))}</div><div class="h-n">that week, minimums included</div></div>
+        <div class="h-fig"><div class="h-cap">${roll?esc(roll.a.name):'Income'}</div><div class="h-v">${money0(roll?roll.after:T.income)}</div><div class="h-n">${
+          cleared.length?`${esc(cleared.join(' and '))} paid off by then`:Math.abs(off)<0.005?'balanced to $0.00':off<0?`over by ${money(-off)}`:`${money(off)} unassigned`}</div></div>
+      </div>
+      <div class="sheet-page ahead-sheet"><div class="gridwrap sheet-grid${sheetFocus()?' is-focus':''}"><table class="grid">
+        <thead>${gridHead(cols)}</thead><tbody>${grid}</tbody></table></div></div>
+      <div class="h-foot">Counts your regular paycheck, reffing pay two weeks after each game, subscriptions, interest and the Plan. Assumes day-to-day buckets are spent each week and nothing new goes on the cards.</div>
+    </section>`;
+  });
+}
+
 function viewProjections(el){
   const k=currentWeek(),C=computeWeek(k),T=C.totals;
   const TW=typicalWeek(k);
@@ -5496,6 +5634,8 @@ function viewProjections(el){
     <div class="h-fig"><div class="h-cap">Interest still ahead</div><div class="h-v">${never?'—':money0(sim.totalInterest)}</div>
       <div class="h-n">if every week goes to plan${refN?` · includes ${money0(refOwed)} reffing pay owed`:''}</div></div>
   </div>
+
+  ${aheadSection()}
 
   <div class="h-cols">
     <div>
@@ -6631,6 +6771,14 @@ function pullForward(){
 function newWeek(){
   const ks=weekKeys(),last=ks[ks.length-1],nk=addWeeks(last,1);
   if(S.weeks[nk]){UI.week=nk;UI.tab='sheet';render();toast('That week already exists');return}
+  const applied=rollWeek(last,nk);
+  UI.week=nk;UI.tab='sheet';save();render();
+  toast('Balances projected forward and last week\u2019s allocation carried'
+    +(applied.length?` \u00b7 from the plan: ${applied.join(', ')}`:'')+' \u2014 correct anything the bank disagrees with');
+}
+/* The sheet after `last`, written into S. The button above and the sheets
+   ahead on Projections both make theirs here, so they cannot disagree. */
+function rollWeek(last,nk){
   const C=computeWeek(last),entries={};
   for(const r of C.rows){
     const a=r.a,e=blankEntry();
@@ -6706,9 +6854,7 @@ function newWeek(){
   const applied=applyPlanToNewWeek(last,nk,C,entries);
   S.weeks[nk]={income:C.totals.income,entries};
   rollCoveredDue(nk);
-  UI.week=nk;UI.tab='sheet';save();render();
-  toast('Balances projected forward and last week\u2019s allocation carried'
-    +(applied.length?` · from the plan: ${applied.join(', ')}`:'')+' — correct anything the bank disagrees with');
+  return applied;
 }
 /* A new sheet starts from the plan, not from last week's exceptions. Every
    loan goes back to its weekly payment — a week skipped is not carried into
