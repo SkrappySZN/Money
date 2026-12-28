@@ -572,7 +572,7 @@ td.dcell.is-empty input:disabled{color:transparent;-webkit-text-fill-color:trans
   border-bottom:0;text-align:center;padding-top:0;padding-bottom:2px;color:var(--ink-secondary)}
 .sheet-page table.grid thead tr.sets th.band{border-radius:var(--radius-tab) var(--radius-tab) 0 0}
 .ahead-hd{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap}
-.ahead-sheet{margin-top:var(--space-4)}
+.ahead-sheet{margin-top:var(--space-4);width:max(100%,min(calc(100vw - 10rem),1900px))}
 .ahead-sheet .sheet-grid{height:auto;max-height:none;overflow:auto}
 .ahead-sheet input{pointer-events:none}
 .ahead-sheet .skiptag{display:none}
@@ -5429,7 +5429,7 @@ function withSheetsAhead(n,fn){
       if(sb)for(const id of Object.keys(pending)){
         const R=computeWeek(k).byId,b=R[sb.id],e=E[id],have=r2(n0(b.balance)+n0(b.total)-n0(b.out)),amt=pending[id];
         const here=changes.some(c=>c.acct===id&&c.from===k&&n0(c.weekly)>0);
-        if(!(have+0.005>=amt||here||(e.due&&soon>addDays(e.due,-2))))continue;
+        if(!(have+0.005>=amt||here||(e.due>=payday&&soon>addDays(e.due,-2))))continue;
         e.other=amt;E[sb.id].outExtra=r2(Math.min(have,amt));delete pending[id];
       }
       /* who the leftover goes to: the card the Plan is paying, then the order */
