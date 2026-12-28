@@ -4212,7 +4212,7 @@ function cellOut(r){
   if(isLocked(currentWeek()))return to?td.replace('</td>',`<span class="outto">→ ${esc((acct(to)||{}).name||to)}</span></td>`):td;
   const cards=liveAccounts().filter(a=>a.kind==='card');
   return td.replace('</td>',`<select class="outto" data-outto="${r.a.id}" aria-label="Card this paid"`
-    +` title="Pick the card this money paid. It then comes from the bucket, not this paycheck.">`
+    +` title="Pick the card this money paid. It fills in that card's payment and comes from the bucket, not this paycheck.">`
     +`<option value="">→ card?</option>`
     +cards.map(a=>`<option value="${a.id}"${a.id===to?' selected':''}>→ ${esc(a.name)}</option>`).join('')
     +`</select></td>`);
@@ -6649,10 +6649,11 @@ function newWeek(){
       e.min=r.min; e.attack=r.attack; e.other=r.other;
       /* what a bucket's Out paid was a one-off, so it is not asked for again */
       if(a.kind==='card'){
-        const got=r2(C.rows.filter(x=>x.e.outTo===a.id).reduce((s,x)=>s+n0(x.outFunds),0));
-        const fromOther=Math.min(got,n0(e.other));
-        e.other=r2(n0(e.other)-fromOther);
-        e.attack=r2(Math.max(0,n0(e.attack)-(got-fromOther)));
+        for(const x of C.rows){
+          if(x.e.outTo!==a.id||!n0(x.outFunds))continue;
+          const f=x.e.outPut?x.e.outPut.f:n0(e.other)+0.005>=x.outFunds?'other':'attack';
+          e[f]=r2(Math.max(0,n0(e[f])-x.outFunds));
+        }
       }
       if(r.e.otherSet!=null)e.otherSet=r.e.otherSet;   /* a linked bucket's typed Other carries too, 0 included */
       /* Nothing carries onto a debt that is now clear: there is nothing left
@@ -6763,6 +6764,28 @@ function applyPlanToNewWeek(prev,nk,C,entries){
    other path into week data -- a stray event, a paste, a handler firing after
    a re-render -- goes through here. */
 const isLocked=k=>!!(S.weeks[k]&&S.weeks[k].locked);
+/* An Out marked as paid to a card fills in that card's payment, and follows it
+   when the amount or the card changes. What it put there is kept in `outPut`,
+   so only the difference is ever applied and the rest of the card's payment is
+   left as typed. It goes in Other, or in Attack when another bucket draws from
+   that card's Other. An Out picked before this existed (`outTo`, no `outPut`)
+   had its payment typed by hand, so that amount counts as already there. */
+function placeOut(k,id,wasOut,wasTo){
+  const e=entryOf(k,id),col=c=>liveAccounts().some(a=>a.autoOut===c)?'attack':'other';
+  let p=e.outPut;
+  if(!p&&wasTo&&wasOut>0.005){
+    const c=entryOf(k,wasTo),f=n0(c[col(wasTo)])+0.005>=wasOut?col(wasTo):n0(c.attack)+0.005>=wasOut?'attack':'other';
+    if(n0(c[f])+0.005>=wasOut)p={to:wasTo,f,amt:wasOut};
+  }
+  if(p){const c=entryOf(k,p.to);c[p.f]=r2(Math.max(0,n0(c[p.f])-n0(p.amt)))}
+  delete e.outPut;
+  const amt=n0(e.out);
+  if(e.outTo&&amt>0.005){
+    const f=p&&p.to===e.outTo?p.f:col(e.outTo),c=entryOf(k,e.outTo);
+    c[f]=r2(n0(c[f])+amt);
+    e.outPut={to:e.outTo,f,amt};
+  }
+}
 function setWeekField(key,val){
   const k=currentWeek(),w=S.weeks[k];
   if(isLocked(k))return;
@@ -6796,7 +6819,9 @@ function setWeekField(key,val){
     return;
   }
   if(field==='due')delete e.dueAuto;
+  const wasOut=n0(e.out);
   e[field]=(field==='close'||field==='due')?val:n0(val);
+  if(field==='out'&&e.outTo)placeOut(k,id,wasOut,e.outTo);
 }
 function setAcctField(key,val){
   const[id,field]=key.split(':'),a=acct(id);if(!a)return;
@@ -6903,7 +6928,9 @@ document.addEventListener('change',e=>{
     const k=currentWeek();if(isLocked(k))return;
     pushUndo('k:'+ot+':outTo');
     const en=entryOf(k,ot);
+    const was=en.outTo;
     if(e.target.value)en.outTo=e.target.value;else delete en.outTo;
+    placeOut(k,ot,n0(en.out),was);
     save();render();return;
   }
   const t=e.target,d=t.dataset;
