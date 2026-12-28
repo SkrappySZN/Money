@@ -5406,8 +5406,12 @@ function withSheetsAhead(n,fn){
     const changes=((S.plan&&S.plan.changes)||[]).filter(c=>c.type!=='move').sort((a,b)=>a.from.localeCompare(b.from));
     const planned=(id,k)=>{let v=null;for(const c of changes)if(c.acct===id&&c.from<=k)v=n0(c.weekly);return v};
     const ord=(S.plan&&S.plan.order)||[],strat=UI.strategy;
+    /* a sheet is made after the one before it was paid, and a loan's due date
+       only counts payments that are ticked */
+    const tick=w=>{for(const a of liveAccounts())if(a.kind==='loan'&&sentOn(w,a.id)>0.005)entryOf(w,a.id).paid=true};
     for(let i=1;i<=n;i++){
-      const prev=addWeeks(base,i-1),k=addWeeks(base,i),P=computeWeek(prev);
+      const prev=addWeeks(base,i-1),k=addWeeks(base,i);
+      tick(prev);const P=computeWeek(prev);
       rollWeek(prev,k);
       const W=S.weeks[k],E=W.entries,payday=paydayOf(k),soon=addWeeks(payday,1);
       W.income=r2(pay+lumps.filter(l=>l.w===i).reduce((t,l)=>t+l.amount,0));
@@ -5458,7 +5462,7 @@ function withSheetsAhead(n,fn){
         const put=r2(Math.min(left,Math.max(0,n0(C.byId[id].after))));
         E[id].attack=r2(n0(E[id].attack)+put);left=r2(left-put);
       }
-      computeWeek(k);keys.push(k);
+      tick(k);computeWeek(k);keys.push(k);
     }
     for(const k of keys)S.weeks[k].locked=true;
     return fn(keys,base);
@@ -5474,7 +5478,7 @@ function aheadSection(){
       const cleared=C.rows.filter(r=>KIND_DEBT(r.a.kind)&&n0(r.after)<=0.005&&n0((P.byId[r.a.id]||{}).after)>0.005).map(r=>r.a.name);
       /* the real sheet's cells, made inert: nothing here may write to a week */
       const grid=gridBody(C).replace(/ data-k="[^"]*"/g,' tabindex="-1"')
-        .replace(/<input[^>]*type="checkbox"[^>]*>/g,'').replace(/ data-row="[^"]*"/g,'');
+        .replace(/<input[^>]*type="checkbox"[^>]*>/g,'').replace(/ data-row="[^"]*"/g,'').replace(/ is-paid"/g,'"');
       return `<article class="ahead-wk" id="ahead-${i+1}" aria-labelledby="ah-${i+1}">
         <div class="ahead-wh"><h3 id="ah-${i+1}">${weekLabel(k)}</h3><span class="ahead-paid">paid ${dueLabel(paydayOf(k))}</span>
           <span class="ahead-figs"><span><b>${money0(sum(C,'total','card'))}</b> to cards</span>
